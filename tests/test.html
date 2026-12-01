@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head><meta charset="UTF-8"><title>tests</title></head>
+<body>
+<pre id="out">running</pre>
+<canvas id="c" width="1400" height="700"></canvas>
+<script src="../vendor/jsQR.js"></script>
+<script src="qrcode.js"></script>
+<script src="../js/invoice.js"></script>
+<script>
+const out = [];
+let fails = 0;
+function ok(cond, msg) { out.push((cond ? 'PASS ' : 'FAIL ') + msg); if (!cond) fails++; }
+
+const HEAD = 'AB12345678' + '1151201' + '1234' + '00000064' + '00000069' + '00000000' + '12345678' + 'ABCDEFGHIJKLMNOPQRSTUVWX';
+const LEFT = HEAD + ':**********:3:3:1:茶葉蛋:2:10:';
+const RIGHT = '**御飯糰:1:35:可樂:1:50';
+
+function utf8Latin1(s) { return Array.from(new TextEncoder().encode(s), (b) => String.fromCharCode(b)).join(''); }
+
+function drawQR(ctx, latin1, x, y, mod) {
+  const qr = qrcode(0, 'M');
+  qr.addData(latin1, 'Byte');
+  qr.make();
+  const n = qr.getModuleCount();
+  ctx.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(x + c * mod, y + r * mod, mod, mod);
+}
+
+async function imageTest(name, leftLatin, rightLatin, check, photo) {
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#333'; ctx.font = '40px sans-serif'; ctx.fillText('電子發票證明聯 114年11-12月 AB-12345678', 40, 60);
+  drawQR(ctx, leftLatin, 80, 120, 6);
+  if (rightLatin) drawQR(ctx, rightLatin, 760, 120, 6);
+  let src = cv;
+  if (photo) {
+    // 模擬手機照片：4000x3000、灰色背景、發票旋轉 4 度、偏離中心
+    src = document.createElement('canvas');
+    src.width = 4000; src.height = 3000;
+    const p = src.getContext('2d');
+    p.fillStyle = '#8a8a8a'; p.fillRect(0, 0, 4000, 3000);
+    p.translate(1300, 1100); p.rotate(4 * Math.PI / 180);
+    p.drawImage(cv, 0, 0, 2100, 1050);
+  }
+  const bmp = await createImageBitmap(src);
+  const t0 = performance.now();
+  const codes = await Invoice.detectCodes(bmp, bmp.width, bmp.height);
+  const inv = Invoice.buildInvoice(codes);
+  out.push(`  [${name}] ${codes.length} codes in ${Math.round(performance.now() - t0)}ms`);
+  ok(!!inv, name + ': invoice built');
+  if (inv) check(inv);
+}
+
+(async () => {
+  try {
+    // 1. 純字串解析
+    ok(Invoice.classify(LEFT) === 'left', 'classify left');
+    ok(Invoice.classify(RIGHT) === 'right', 'classify right');
+    ok(Invoice.classify('https://example.com') === 'other', 'classify other');
+    let inv = Invoice.parseInvoice(LEFT, RIGHT);
+    ok(inv.invoiceNo === 'AB12345678', 'invoiceNo');
+    ok(inv.date === '2026-12-01', 'date ROC->AD: ' + inv.date);
+    ok(inv.sales === 100 && inv.total === 105, 'hex amounts');
+    ok(inv.buyer === '00000000' && inv.seller === '12345678', 'buyer/seller');
+    ok(inv.items.length === 3 && inv.items[2].name === '可樂' && inv.items[1].price === 35, 'items: ' + JSON.stringify(inv.items));
+    ok(inv.complete && !inv.note, 'complete');
+    ok(Invoice.needsRight(LEFT) === true, 'needsRight true');
+
+    inv = Invoice.parseInvoice(LEFT, null);
+    ok(inv.items.length === 1 && inv.note.includes('右側'), 'left only -> note: ' + inv.note);
+
+    const noItems = HEAD + ':**********:0:5:1:';
+    inv = Invoice.parseInvoice(noItems, '**');
+    ok(inv.items.length === 0 && inv.note.includes('0/5'), 'no items in QR -> ' + inv.note);
+    ok(Invoice.needsRight(noItems) === false, 'needsRight false when qrCount=0');
+
+    // Base64 整段
+    const b64 = btoa(utf8Latin1('牛奶:1:30:麵包:2:25'));
+    inv = Invoice.parseInvoice(HEAD + ':**********:2:2:2:' + b64, null);
+    ok(inv.items.length === 2 && inv.items[1].name === '麵包', 'base64 whole: ' + JSON.stringify(inv.items));
+
+    // 2. 影像解碼（UTF-8，左右兩個 QR）
+    await imageTest('utf8 two QR', utf8Latin1(LEFT), utf8Latin1(RIGHT), (v) => {
+      ok(v.items.length === 3 && v.items[0].name === '茶葉蛋' && v.items[2].name === '可樂', 'utf8 image items: ' + JSON.stringify(v.items));
+    });
+
+    // 3. Big5
+    const big5Left = HEAD + ':**********:1:1:0:' + String.fromCharCode(0xAF, 0xF9, 0xB8, 0xAD, 0xB3, 0x4A) + ':2:10';
+    await imageTest('big5 left only', big5Left, '**', (v) => {
+      ok(v.items.length === 1 && v.items[0].name === '茶葉蛋', 'big5 image items: ' + JSON.stringify(v.items));
+    });
+
+    // 4. 模擬手機照片
+    await imageTest('photo-like', utf8Latin1(LEFT), utf8Latin1(RIGHT), (v) => {
+      ok(v.items.length === 3 && v.total === 105, 'photo-like items: ' + v.items.length);
+    }, true);
+    out.push('done');
+  } catch (e) {
+    fails++; out.push('ERROR ' + e.stack);
+  }
+  out.push(fails ? `RESULT: ${fails} FAILED` : 'RESULT: ALL PASSED');
+  document.getElementById('out').textContent = out.join('\n');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"></head><body><pre id="out">running</pre>
+<iframe id="f" src="../index.html" width="400" height="800"></iframe>
+<script>
+const o = [];
+document.getElementById('f').addEventListener('load', () => {
+  try {
+    const w = document.getElementById('f').contentWindow;
+    w.localStorage.clear();
+    const HEAD = 'AB12345678' + '1151201' + '1234' + '00000064' + '00000069' + '00000000' + '01234567' + 'ABCDEFGHIJKLMNOPQRSTUVWX';
+    const inv = w.Invoice.parseInvoice(HEAD + ':**********:2:2:1:茶葉蛋:2:10:', '**可樂, "大":1:50');
+    o.push('add1: ' + w.__app.addRecord(inv));
+    o.push('add2 (dup): ' + w.__app.addRecord(inv));
+    o.push('cards: ' + w.document.querySelectorAll('.card').length);
+    o.push('count badge: ' + w.document.getElementById('count').textContent);
+    o.push('--- invoice csv ---\n' + w.__app.buildCsv('invoice', true));
+    o.push('--- item csv ---\n' + w.__app.buildCsv('item', false));
+    o.push('liveBtn disabled (http not secure? localhost is secure): ' + w.document.getElementById('liveBtn').disabled);
+    w.localStorage.clear();
+  } catch (e) { o.push('ERR ' + e.stack); }
+  document.getElementById('out').textContent = o.join('\n');
+});
+</script></body></html>

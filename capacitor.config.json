@@ -1,0 +1,8 @@
+{
+  "appId": "tw.local.invoicescanner",
+  "appName": "發票掃描",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
