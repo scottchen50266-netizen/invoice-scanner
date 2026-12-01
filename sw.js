@@ -1,5 +1,5 @@
 // 離線快取：修改任何檔案後，請把版本號 +1，手機才會更新
-const CACHE = 'invoice-scanner-v1';
+const CACHE = 'invoice-scanner-v2';
 const FILES = [
   './',
   './index.html',

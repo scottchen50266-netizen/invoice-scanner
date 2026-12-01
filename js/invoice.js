@@ -222,16 +222,16 @@
       try {
         const r = await det.detect(source);
         addUnique(codes, r.map((b) => ({ text: b.rawValue })));
-        if (opts.fast || haveBoth(codes)) return codes;
+        if (haveBoth(codes)) return codes;
       } catch (e) { /* 改用 jsQR */ }
     }
     if (!global.jsQR) return codes;
     // jsQR 在兩個 QR 並排時可能會認錯定位點，所以除了整張圖，也切成左右區塊各掃一次
     const canvas = document.createElement('canvas');
     const crops = opts.fast
-      ? [[0, 1], [0, 0.5], [0.5, 1]]
+      ? [[0, 1], [0, 0.55], [0.45, 1]]
       : [[0, 1], [0, 0.5], [0.5, 1], [0, 0.6], [0.4, 1], [0.25, 0.75]];
-    const sizes = opts.fast ? [1280] : [1600, 2400, 1000];
+    const sizes = opts.fast ? [1024] : [1600, 2400, 1000];
     const raw = []; // {text(latin1), bytes}
     outer:
     for (const size of sizes) {

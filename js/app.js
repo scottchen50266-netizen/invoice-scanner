@@ -108,23 +108,43 @@
   $('liveBtn').addEventListener('click', startLive);
   $('liveStop').addEventListener('click', stopLive);
 
-  async function startLive() {
-    try {
-      live.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: false,
-      });
-    } catch (err) {
-      toast('無法開啟相機：' + err.message, 'err');
-      return;
+  async function openCameraStream() {
+    const tries = [
+      { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+      { video: { facingMode: 'environment' }, audio: false },
+      { video: true, audio: false },
+    ];
+    let lastErr;
+    for (const c of tries) {
+      try { return await navigator.mediaDevices.getUserMedia(c); } catch (e) { lastErr = e; }
     }
-    const v = $('video');
-    v.srcObject = live.stream;
-    await v.play();
+    throw lastErr;
+  }
+
+  async function startLive() {
+    if (live.running) return;
+    $('liveBtn').disabled = true;
+    setLiveStatus('正在開啟相機…');
     $('liveBox').hidden = false;
-    live.running = true;
-    live.left = live.right = null;
-    liveLoop();
+    try {
+      live.stream = await openCameraStream();
+      const v = $('video');
+      v.srcObject = live.stream;
+      await v.play();
+      live.running = true;
+      live.left = live.right = null;
+      live.firstLeftAt = 0;
+      setLiveStatus('請將發票左右兩個 QR Code 同時對準鏡頭');
+      liveLoop();
+    } catch (err) {
+      stopLive();
+      const msg = '無法開啟相機：' + (err && err.message ? err.message : String(err));
+      toast(msg, 'err');
+      $('liveHint').hidden = false;
+      $('liveHint').textContent = msg;
+    } finally {
+      $('liveBtn').disabled = false;
+    }
   }
 
   function stopLive() {
